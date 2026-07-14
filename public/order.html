@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sizzle & Spice — Order</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="table-strip">
+    <div class="label">Table</div>
+    <div class="num" id="tableNumOut">—</div>
+  </div>
+  <div class="cat-scroll" id="catScroll"></div>
+  <div class="items" id="itemsWrap"><p style="text-align:center;color:var(--text-soft);margin-top:40px;">Loading menu…</p></div>
+  <div class="cart-bar hidden" id="cartBar"></div>
+  <div class="overlay" id="overlay"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    let MENU = [];
+    let currentCat = null;
+    let cart = [];
+    let tableNumber = null;
+    let activeOrderId = null;
+
+    // Resolve table number: from a QR token (?t=...) or directly (?table=... for testing)
+    async function resolveTable() {
+      const params = new URLSearchParams(location.search);
+      if (params.get("table")) return params.get("table");
+      const token = params.get("t");
+      if (!token) return null;
+      const res = await fetch("/api/tables/" + token);
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data.tableNumber;
+    }
+
+    async function loadMenu() {
+      const res = await fetch("/api/menu");
+      MENU = await res.json();
+      currentCat = MENU[0] && MENU[0].name;
+      renderCategories();
+      renderItems();
+    }
+
+    function renderCategories() {
+      const wrap = document.getElementById("catScroll");
+      wrap.innerHTML = MENU.map(cat =>
+        `<div class="cat-pill ${cat.name === currentCat ? "active" : ""}" data-cat="${cat.name}">${cat.name}</div>`
+      ).join("");
+      wrap.querySelectorAll(".cat-pill").forEach(el => {
+        el.addEventListener("click", () => { currentCat = el.dataset.cat; renderCategories(); renderItems(); });
+      });
+    }
+
+    function renderItems() {
+      const category = MENU.find(c => c.name === currentCat);
+      const wrap = document.getElementById("itemsWrap");
+      if (!category) { wrap.innerHTML = ""; return; }
+      wrap.innerHTML = `<div class="cat-heading">${category.name}</div>` + category.items.map(it => `
+        <div class="item-card">
+          ${it.imagePath ? `<img src="${it.imagePath}" alt="${it.name}" style="width:64px;height:64px;border-radius:10px;object-fit:cover;flex:0 0 auto;order:-1;margin-right:2px;">` : ""}
+          <div style="flex:1;">
+            <div class="item-name">${it.name}</div>
+            <div class="item-urdu">${it.nameUrdu || ""}</div>
+            <div class="item-desc">${it.description || ""}</div>
+            <div class="item-price">Rs ${it.price}${it.hasHalfPortion ? " (full) · half available" : ""}</div>
+          </div>
+          <button class="add-btn" data-id="${it.id}">+</button>
+        </div>
+      `).join("");
+      wrap.querySelectorAll(".add-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const item = category.items.find(i => i.id == btn.dataset.id);
+          openItemSheet(item);
+        });
+      });
+    }
+
+    function openItemSheet(item) {
+      const overlay = document.getElementById("overlay");
+      let portion = "Full", spice = "Medium", qty = 1;
+      overlay.innerHTML = `
+        <div class="sheet">
+          <button class="close" id="closeSheet">&times;</button>
+          <h3>${item.name}</h3>
+          <div class="item-urdu" style="margin-bottom:10px;">${item.nameUrdu || ""}</div>
+          ${item.hasHalfPortion ? `
+          <div class="row" style="flex-direction:column;align-items:flex-start;gap:6px;">
+            <span style="font-size:12.5px;font-weight:600;color:var(--text-soft);">Portion</span>
+            <div class="segmented" id="portionSeg" style="width:100%;">
+              <button class="active" data-v="Half">Half — Rs ${Math.round(item.price * 0.6)}</button>
+              <button data-v="Full">Full — Rs ${item.price}</button>
+            </div>
+          </div>` : ""}
+          ${item.isSpicy ? `
+          <div class="row" style="flex-direction:column;align-items:flex-start;gap:6px;">
+            <span style="font-size:12.5px;font-weight:600;color:var(--text-soft);">Spice level</span>
+            <div class="segmented" id="spiceSeg" style="width:100%;">
+              ${["Mild","Medium","Hot"].map(s => `<button class="${s==="Medium"?"active":""}" data-v="${s}">${s}</button>`).join("")}
+            </div>
+          </div>` : ""}
+          <div class="row">
+            <span style="font-size:12.5px;font-weight:600;color:var(--text-soft);">Quantity</span>
+            <div class="qty-ctrl">
+              <button id="qtyMinus">−</button><span id="qtyOut" style="font-weight:600;min-width:14px;text-align:center;">1</span><button id="qtyPlus">+</button>
+            </div>
+          </div>
+          <div style="margin-top:6px;">
+            <span style="font-size:12.5px;font-weight:600;color:var(--text-soft);">Special instructions</span>
+            <textarea class="instr" id="instrBox" placeholder="e.g. less oil, no onions..."></textarea>
+          </div>
+          <button class="primary-btn" id="addToCartBtn"><span>Add to order</span><span id="lineTotalOut">Rs ${item.price}</span></button>
+        </div>`;
+      overlay.classList.add("show");
+
+      const unitPrice = () => (item.hasHalfPortion && portion === "Half") ? Math.round(item.price * 0.6) : item.price;
+      const updateTotal = () => document.getElementById("lineTotalOut").textContent = "Rs " + (unitPrice() * qty);
+
+      document.getElementById("closeSheet").onclick = () => overlay.classList.remove("show");
+      overlay.onclick = e => { if (e.target === overlay) overlay.classList.remove("show"); };
+
+      const portionSeg = document.getElementById("portionSeg");
+      if (portionSeg) portionSeg.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+        portionSeg.querySelectorAll("button").forEach(x => x.classList.remove("active"));
+        b.classList.add("active"); portion = b.dataset.v; updateTotal();
+      }));
+      const spiceSeg = document.getElementById("spiceSeg");
+      if (spiceSeg) spiceSeg.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+        spiceSeg.querySelectorAll("button").forEach(x => x.classList.remove("active"));
+        b.classList.add("active"); spice = b.dataset.v;
+      }));
+      document.getElementById("qtyMinus").onclick = () => { if (qty > 1) { qty--; document.getElementById("qtyOut").textContent = qty; updateTotal(); } };
+      document.getElementById("qtyPlus").onclick = () => { qty++; document.getElementById("qtyOut").textContent = qty; updateTotal(); };
+
+      document.getElementById("addToCartBtn").onclick = () => {
+        cart.push({
+          menuItemId: item.id, name: item.name,
+          portion: item.hasHalfPortion ? portion : null,
+          spiceLevel: item.isSpicy ? spice : null,
+          qty, note: document.getElementById("instrBox").value.trim(),
+          unitPrice: unitPrice()
+        });
+        overlay.classList.remove("show");
+        renderCartBar();
+      };
+    }
+
+    function renderCartBar() {
+      const bar = document.getElementById("cartBar");
+      if (cart.length === 0) { bar.classList.add("hidden"); return; }
+      bar.classList.remove("hidden");
+      const total = cart.reduce((s, l) => s + l.unitPrice * l.qty, 0);
+      const count = cart.reduce((s, l) => s + l.qty, 0);
+      bar.innerHTML = `<span><span class="count">${count}</span>View cart</span><span>Rs ${total}</span>`;
+      bar.onclick = openCartSheet;
+    }
+
+    function openCartSheet() {
+      const overlay = document.getElementById("overlay");
+      const total = cart.reduce((s, l) => s + l.unitPrice * l.qty, 0);
+      overlay.innerHTML = `
+        <div class="sheet">
+          <button class="close" id="closeSheet">&times;</button>
+          <h3>Your order</h3>
+          <div>${cart.map(l => `
+            <div class="cart-line">
+              <div>
+                <div style="font-weight:600;">${l.qty} × ${l.name}${l.portion ? ` (${l.portion})` : ""}</div>
+                <div class="meta">${[l.spiceLevel, l.note].filter(Boolean).join(" · ") || "—"}</div>
+              </div>
+              <div>Rs ${l.unitPrice * l.qty}</div>
+            </div>`).join("")}
+          </div>
+          <button class="primary-btn" id="placeOrderBtn"><span>Place order</span><span>Rs ${total}</span></button>
+        </div>`;
+      overlay.classList.add("show");
+      document.getElementById("closeSheet").onclick = () => overlay.classList.remove("show");
+      overlay.onclick = e => { if (e.target === overlay) overlay.classList.remove("show"); };
+      document.getElementById("placeOrderBtn").onclick = placeOrder;
+    }
+
+    async function placeOrder() {
+      const btn = document.getElementById("placeOrderBtn");
+      btn.textContent = "Placing order...";
+      try {
+        const res = await fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tableNumber, items: cart })
+        });
+        if (!res.ok) throw new Error("Order failed");
+        const order = await res.json();
+        activeOrderId = order.id;
+        cart = [];
+        renderCartBar();
+        showStatusSheet(order);
+      } catch (err) {
+        alert("Could not place order. Please try again.");
+      }
+    }
+
+    function showStatusSheet(order) {
+      const overlay = document.getElementById("overlay");
+      overlay.innerHTML = `
+        <div class="sheet">
+          <h3>Order placed</h3>
+          <div style="font-size:13px;color:var(--text-soft);margin-bottom:4px;">Order #${order.id} — sent to the kitchen.</div>
+          <div id="statusHolder"></div>
+          <button class="primary-btn" id="doneBtn"><span>Back to menu</span><span></span></button>
+        </div>`;
+      overlay.classList.add("show");
+      document.getElementById("doneBtn").onclick = () => overlay.classList.remove("show");
+      overlay.onclick = e => { if (e.target === overlay) overlay.classList.remove("show"); };
+      renderStatus(order.status);
+    }
+
+    function renderStatus(status) {
+      const holder = document.getElementById("statusHolder");
+      if (!holder) return;
+      const steps = ["new", "preparing", "ready"];
+      const idx = steps.indexOf(status);
+      holder.innerHTML = `<div style="background:var(--paper-2);border-radius:10px;padding:16px 18px;">
+        <div style="font-size:11px;color:var(--text-soft);">Live status</div>
+        <div class="status-steps">
+          ${["Received","Preparing","Ready"].map((label,i) => `
+            <div class="status-step ${i<idx?"done":""} ${i===idx?"current":""}"><div class="dot"></div>${label}</div>
+          `).join("")}
+        </div>
+      </div>`;
+    }
+
+    // Real-time: if our own order's status changes, update the status sheet live
+    socket.on("order:update", (order) => {
+      if (order.id === activeOrderId) renderStatus(order.status);
+    });
+
+    (async () => {
+      tableNumber = await resolveTable();
+      document.getElementById("tableNumOut").textContent = tableNumber || "unknown";
+      await loadMenu();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin — Sizzle & Spice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<style>
+  body{background:var(--paper);}
+  .admin-topbar{background:var(--ink);color:var(--paper);padding:18px 28px;display:flex;justify-content:space-between;align-items:center;}
+  .admin-topbar h1{font-family:'Fraunces',serif;font-weight:600;font-size:20px;margin:0;}
+  .admin-topbar a{color:rgba(241,233,216,0.65);font-size:13px;text-decoration:none;}
+  .admin-wrap{max-width:960px;margin:0 auto;padding:28px 20px 80px;}
+  .panel{background:var(--white);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-bottom:24px;}
+  .panel h2{font-family:'Fraunces',serif;font-size:17px;margin:0 0 14px;color:var(--ink);}
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;}
+  .form-grid .full{grid-column:1 / -1;}
+  label{font-size:12px;font-weight:600;color:var(--text-soft);display:block;margin-bottom:4px;}
+  input[type=text], input[type=number], select, textarea{
+    width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-family:'Inter',sans-serif;
+    font-size:13.5px;background:var(--white);
+  }
+  textarea{resize:vertical;min-height:50px;}
+  .checkbox-row{display:flex;align-items:center;gap:8px;margin-top:22px;}
+  .checkbox-row label{margin:0;}
+  input[type=file]{font-size:12.5px;}
+  .btn{
+    border:none;border-radius:8px;padding:10px 18px;font-weight:600;font-size:13.5px;cursor:pointer;
+    font-family:'Inter',sans-serif;
+  }
+  .btn-primary{background:var(--ink);color:var(--paper);}
+  .btn-secondary{background:var(--paper-2);color:var(--text);}
+  .btn-danger{background:#B33A2E;color:var(--white);}
+  .btn-small{padding:6px 12px;font-size:12px;}
+  .item-row{display:flex;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);}
+  .item-row:last-child{border-bottom:none;}
+  .item-thumb{width:56px;height:56px;border-radius:8px;object-fit:cover;background:var(--paper-2);flex:0 0 auto;}
+  .item-thumb.placeholder{display:flex;align-items:center;justify-content:center;color:var(--text-soft);font-size:10px;text-align:center;}
+  .item-info{flex:1;min-width:0;}
+  .item-info .name{font-weight:600;font-size:14px;color:var(--ink);}
+  .item-info .meta{font-size:12px;color:var(--text-soft);margin-top:2px;}
+  .item-info .meta .cat-tag{background:var(--paper-2);padding:1px 7px;border-radius:10px;margin-right:6px;}
+  .item-actions{display:flex;gap:8px;flex:0 0 auto;align-items:center;}
+  .avail-toggle{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-soft);}
+  .avail-toggle input{width:auto;}
+  .cat-group-heading{font-family:'Fraunces',serif;font-size:15px;color:var(--ink);margin:18px 0 6px;}
+  .cat-group-heading:first-child{margin-top:0;}
+  .msg{font-size:13px;padding:10px 12px;border-radius:8px;margin-bottom:14px;}
+  .msg.error{background:rgba(168,65,47,0.12);color:var(--ember-dark);}
+  .msg.success{background:rgba(92,131,98,0.14);color:var(--mint-dark);}
+  .price-note{font-size:11px;color:var(--text-soft);margin-top:2px;}
+  .edit-open{background:var(--paper-2);border-radius:10px;padding:14px;margin-top:10px;}
+</style>
+</head>
+<body>
+  <div class="admin-topbar">
+    <h1>Menu admin</h1>
+    <a href="/">&larr; Back to dev index</a>
+  </div>
+
+  <div class="admin-wrap">
+    <div id="msgHolder"></div>
+
+    <div class="panel">
+      <h2>Add a new item</h2>
+      <form id="createForm" enctype="multipart/form-data">
+        <div class="form-grid">
+          <div>
+            <label>Category</label>
+            <select name="categoryId" id="categorySelect" required></select>
+          </div>
+          <div>
+            <label>Name</label>
+            <input type="text" name="name" required placeholder="e.g. Chicken Karahi">
+          </div>
+          <div>
+            <label>Name in Urdu (optional)</label>
+            <input type="text" name="nameUrdu" placeholder="چکن کڑاہی">
+          </div>
+          <div>
+            <label>Price (Rs, full portion)</label>
+            <input type="number" name="price" required min="0" step="1">
+          </div>
+          <div class="full">
+            <label>Description</label>
+            <textarea name="description" placeholder="Short description shown to customers"></textarea>
+          </div>
+          <div>
+            <label>Photo (optional)</label>
+            <input type="file" name="image" accept="image/jpeg,image/png,image/webp">
+          </div>
+          <div class="checkbox-row">
+            <input type="checkbox" name="hasHalfPortion" id="c_half"> <label for="c_half" style="margin:0;">Offers half portion</label>
+          </div>
+          <div class="checkbox-row">
+            <input type="checkbox" name="isSpicy" id="c_spicy"> <label for="c_spicy" style="margin:0;">Ask spice level</label>
+          </div>
+        </div>
+        <div style="margin-top:16px;">
+          <button type="submit" class="btn btn-primary">Add item</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2>Add a new category</h2>
+      <form id="categoryForm" style="display:flex;gap:10px;align-items:flex-end;">
+        <div style="flex:1;">
+          <label>Category name</label>
+          <input type="text" name="name" required placeholder="e.g. Appetizers">
+        </div>
+        <button type="submit" class="btn btn-secondary">Add category</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2>Current menu</h2>
+      <div id="itemsList">Loading…</div>
+    </div>
+  </div>
+
+<script>
+let CATEGORIES = [];
+let ITEMS = [];
+
+async function api(path, options = {}) {
+  const res = await fetch(path, options);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+function showMessage(text, type = "success") {
+  const holder = document.getElementById("msgHolder");
+  holder.innerHTML = `<div class="msg ${type}">${text}</div>`;
+  setTimeout(() => { holder.innerHTML = ""; }, 5000);
+}
+
+async function loadAll() {
+  [CATEGORIES, ITEMS] = await Promise.all([
+    api("/api/admin/categories"),
+    api("/api/admin/menu-items")
+  ]);
+  renderCategorySelect();
+  renderItems();
+}
+
+function renderCategorySelect() {
+  const sel = document.getElementById("categorySelect");
+  sel.innerHTML = CATEGORIES.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+}
+
+function renderItems() {
+  const wrap = document.getElementById("itemsList");
+  if (ITEMS.length === 0) { wrap.innerHTML = "<p style='color:var(--text-soft);font-size:13px;'>No items yet.</p>"; return; }
+
+  const byCategory = {};
+  ITEMS.forEach(it => {
+    if (!byCategory[it.categoryName]) byCategory[it.categoryName] = [];
+    byCategory[it.categoryName].push(it);
+  });
+
+  wrap.innerHTML = Object.keys(byCategory).map(catName => `
+    <div class="cat-group-heading">${catName}</div>
+    ${byCategory[catName].map(it => `
+      <div class="item-row" data-id="${it.id}">
+        ${it.imagePath
+          ? `<img class="item-thumb" src="${it.imagePath}" alt="${it.name}">`
+          : `<div class="item-thumb placeholder">No photo</div>`}
+        <div class="item-info">
+          <div class="name">${it.name}${!it.isAvailable ? " <span style='color:var(--ember-dark);font-weight:600;'>(unavailable)</span>" : ""}</div>
+          <div class="meta">
+            Rs ${it.price}${it.hasHalfPortion ? " (full)" : ""} ${it.isSpicy ? "· spice level asked" : ""}
+          </div>
+        </div>
+        <div class="item-actions">
+          <label class="avail-toggle">
+            <input type="checkbox" class="avail-checkbox" ${it.isAvailable ? "checked" : ""}> Available
+          </label>
+          <button class="btn btn-secondary btn-small edit-btn">Edit</button>
+          <button class="btn btn-danger btn-small delete-btn">Delete</button>
+        </div>
+      </div>
+      <div class="edit-open hidden" id="edit-${it.id}"></div>
+    `).join("")}
+  `).join("");
+
+  wrap.querySelectorAll(".avail-checkbox").forEach(box => {
+    box.addEventListener("change", async (e) => {
+      const id = e.target.closest(".item-row").dataset.id;
+      try {
+        await api(`/api/admin/menu-items/${id}/availability`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ isAvailable: e.target.checked })
+        });
+        await loadAll();
+        showMessage("Availability updated.");
+      } catch (err) {
+        showMessage(err.message, "error");
+      }
+    });
+  });
+
+  wrap.querySelectorAll(".delete-btn").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const id = btn.closest(".item-row").dataset.id;
+      const item = ITEMS.find(i => i.id == id);
+      if (!confirm(`Delete "${item.name}"? This can't be undone.`)) return;
+      try {
+        await api(`/api/admin/menu-items/${id}`, { method: "DELETE" });
+        await loadAll();
+        showMessage(`"${item.name}" deleted.`);
+      } catch (err) {
+        showMessage(err.message, "error");
+      }
+    });
+  });
+
+  wrap.querySelectorAll(".edit-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = btn.closest(".item-row").dataset.id;
+      openEditForm(id);
+    });
+  });
+}
+
+function openEditForm(id) {
+  const item = ITEMS.find(i => i.id == id);
+  const holder = document.getElementById(`edit-${id}`);
+  const isOpen = !holder.classList.contains("hidden");
+  document.querySelectorAll(".edit-open").forEach(el => el.classList.add("hidden"));
+  if (isOpen) return; // toggle closed if it was already open
+
+  holder.classList.remove("hidden");
+  holder.innerHTML = `
+    <form class="edit-form" enctype="multipart/form-data">
+      <div class="form-grid">
+        <div>
+          <label>Category</label>
+          <select name="categoryId">
+            ${CATEGORIES.map(c => `<option value="${c.id}" ${c.id === item.categoryId ? "selected" : ""}>${c.name}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label>Name</label>
+          <input type="text" name="name" value="${item.name.replace(/"/g, '&quot;')}" required>
+        </div>
+        <div>
+          <label>Name in Urdu</label>
+          <input type="text" name="nameUrdu" value="${(item.nameUrdu || '').replace(/"/g, '&quot;')}">
+        </div>
+        <div>
+          <label>Price (Rs)</label>
+          <input type="number" name="price" value="${item.price}" min="0" step="1" required>
+        </div>
+        <div class="full">
+          <label>Description</label>
+          <textarea name="description">${item.description || ""}</textarea>
+        </div>
+        <div>
+          <label>Replace photo (optional)</label>
+          <input type="file" name="image" accept="image/jpeg,image/png,image/webp">
+          ${item.imagePath ? `<div style="margin-top:6px;"><label style="display:inline-flex;align-items:center;gap:6px;font-weight:400;"><input type="checkbox" name="removeImage" value="true" style="width:auto;"> Remove current photo</label></div>` : ""}
+        </div>
+        <div class="checkbox-row">
+          <input type="checkbox" name="hasHalfPortion" ${item.hasHalfPortion ? "checked" : ""}> <label style="margin:0;">Offers half portion</label>
+        </div>
+        <div class="checkbox-row">
+          <input type="checkbox" name="isSpicy" ${item.isSpicy ? "checked" : ""}> <label style="margin:0;">Ask spice level</label>
+        </div>
+      </div>
+      <div style="margin-top:14px;display:flex;gap:10px;">
+        <button type="submit" class="btn btn-primary btn-small">Save changes</button>
+        <button type="button" class="btn btn-secondary btn-small cancel-edit">Cancel</button>
+      </div>
+    </form>
+  `;
+
+  holder.querySelector(".cancel-edit").addEventListener("click", () => holder.classList.add("hidden"));
+  holder.querySelector(".edit-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    // checkboxes need explicit true/false since unchecked boxes aren't included in FormData
+    formData.set("hasHalfPortion", e.target.hasHalfPortion.checked);
+    formData.set("isSpicy", e.target.isSpicy.checked);
+    try {
+      await api(`/api/admin/menu-items/${id}`, { method: "PUT", body: formData });
+      await loadAll();
+      showMessage(`"${item.name}" updated.`);
+    } catch (err) {
+      showMessage(err.message, "error");
+    }
+  });
+}
+
+document.getElementById("createForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const formData = new FormData(form);
+  formData.set("hasHalfPortion", form.hasHalfPortion.checked);
+  formData.set("isSpicy", form.isSpicy.checked);
+  try {
+    await api("/api/admin/menu-items", { method: "POST", body: formData });
+    form.reset();
+    await loadAll();
+    showMessage("Item added.");
+  } catch (err) {
+    showMessage(err.message, "error");
+  }
+});
+
+document.getElementById("categoryForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  try {
+    await api("/api/admin/categories", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: form.name.value })
+    });
+    form.reset();
+    await loadAll();
+    showMessage("Category added.");
+  } catch (err) {
+    showMessage(err.message, "error");
+  }
+});
+
+loadAll().catch(err => showMessage(err.message, "error"));
+</script>
+</body>
+</html>

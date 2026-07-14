@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kitchen Dashboard — Sizzle & Spice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body style="background:var(--ink);">
+  <div class="kitchen-topbar">
+    <div>
+      <h1>Kitchen dashboard</h1>
+      <div class="sub" id="kTimestamp">Connecting…</div>
+    </div>
+  </div>
+  <div class="board">
+    <div>
+      <div class="col-head col-new"><span class="dot"></span>New</div>
+      <div class="col-body" id="colNew"></div>
+    </div>
+    <div>
+      <div class="col-head col-prep"><span class="dot"></span>Preparing</div>
+      <div class="col-body" id="colPrep"></div>
+    </div>
+    <div>
+      <div class="col-head col-ready"><span class="dot"></span>Ready</div>
+      <div class="col-body" id="colReady"></div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    let orders = [];
+
+    async function loadOrders() {
+      const res = await fetch("/api/orders?active=true");
+      orders = await res.json();
+      render();
+    }
+
+    function ticketHTML(order) {
+      const timeStr = new Date(order.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const items = order.items.map(l => `
+        <div class="ticket-item">
+          <span class="qty">${l.qty}×</span>${l.name}${l.portion ? ` (${l.portion})` : ""}
+          ${(l.spiceLevel || l.note) ? `<span class="meta">${[l.spiceLevel, l.note].filter(Boolean).join(" · ")}</span>` : ""}
+        </div>`).join("");
+      let actions = "";
+      if (order.status === "new") {
+        actions = `<button class="btn-advance" data-id="${order.id}" data-next="preparing">Start preparing</button>`;
+      } else if (order.status === "preparing") {
+        actions = `<button class="btn-back" data-id="${order.id}" data-next="new">Back</button>
+                   <button class="btn-advance" data-id="${order.id}" data-next="ready">Mark ready</button>`;
+      } else {
+        actions = `<button class="btn-back" data-id="${order.id}" data-next="preparing">Back</button>
+                   <button class="btn-advance" data-id="${order.id}" data-next="served">Served</button>`;
+      }
+      return `
+        <div class="ticket">
+          <div class="ticket-head">
+            <div><div class="ticket-table">TABLE ${order.tableNumber}</div><div class="ticket-id">#${order.id}</div></div>
+            <div class="ticket-time">${timeStr}</div>
+          </div>
+          ${items}
+          <div class="ticket-actions">${actions}</div>
+        </div>`;
+    }
+
+    function render() {
+      document.getElementById("kTimestamp").textContent =
+        "Live — last event " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+      const groups = { new: [], preparing: [], ready: [] };
+      orders.forEach(o => { if (groups[o.status]) groups[o.status].push(o); });
+
+      const colMap = { new: "colNew", preparing: "colPrep", ready: "colReady" };
+      Object.keys(colMap).forEach(status => {
+        const el = document.getElementById(colMap[status]);
+        el.innerHTML = groups[status].length === 0
+          ? `<div class="empty-col">No orders</div>`
+          : groups[status].map(ticketHTML).join("");
+      });
+
+      document.querySelectorAll(".ticket-actions button").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const id = btn.dataset.id, next = btn.dataset.next;
+          await fetch(`/api/orders/${id}/status`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status: next })
+          });
+          // UI updates via the socket "order:update" event, no need to refetch here
+        });
+      });
+    }
+
+    socket.on("order:new", (order) => {
+      orders.push(order);
+      render();
+    });
+    socket.on("order:update", (updated) => {
+      const idx = orders.findIndex(o => o.id === updated.id);
+      if (updated.status === "served") {
+        if (idx !== -1) orders.splice(idx, 1);
+      } else if (idx !== -1) {
+        orders[idx] = updated;
+      } else {
+        orders.push(updated);
+      }
+      render();
+    });
+
+    loadOrders();
+  </script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "name": "qr-ordering",
+  "version": "1.0.0",
+  "description": "QR code table ordering system for a restaurant - customer menu, order flow, and kitchen dashboard",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "seed": "node db/seed.js",
+    "generate-qr": "node scripts/generate-qr.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.3.0",
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "express-basic-auth": "^1.2.1",
+    "multer": "^2.0.0",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.7.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.4"
+  }
+}
